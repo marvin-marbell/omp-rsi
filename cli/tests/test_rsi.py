@@ -190,13 +190,18 @@ def test_preview_apply_history_and_rollback_preserve_plan(api, tmp_path):
 
 
 @pytest.mark.parametrize("data", [{}, {"status": "unavailable"}, {"status": "uncertain"}, {"status": True}, {"status": "assessed ", "score": 100}])
-def test_unavailable_evaluation_never_promotes_but_remains_readable(api, data):
+def test_unavailable_evaluation_is_advisory_and_preserved_on_explicit_apply(api, data):
     proposal = propose(api)
     evaluation = evaluate(api, proposal, data)
-    with pytest.raises(ContractError, match="unavailable"):
-        promote(api, proposal, evaluation, apply=True)
-    assert api({"action": "read", "id": evaluation["id"]})["artifact"]["data"] == data
+    preview = promote(api, proposal, evaluation)
+    assert preview["changed"] and not preview["applied"]
     assert context(api)["policy"]["revision"] == proposal["bindings"]["policy_revision"]
+
+    applied = promote(api, proposal, evaluation, apply=True)
+    assert applied["applied"]
+    assert context(api)["policy"]["revision"] == proposal["data"]["body_hash"]
+    assert applied["evaluation_revision"] == evaluation["revision"]
+    assert api({"action": "read", "id": evaluation["id"]})["artifact"]["data"] == data
 
 
 def test_proposal_evaluation_identity_and_exact_source_binding(api, tmp_path):
